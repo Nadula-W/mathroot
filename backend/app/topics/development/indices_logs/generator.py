@@ -1,9 +1,6 @@
-"""Sadeepa: AI-first question generation and the existing TopicModule adapter.
-
-Unfinished: do not register this topic until manual and AI paths are validated.
-"""
+"""Sadeepa: AI-first question generation and the TopicModule adapter."""
 from app.contracts import InternalQuestion
-from . import ai, manual
+from . import ai, manual, presentation
 
 
 def generate_question(difficulty: str) -> InternalQuestion:
@@ -45,19 +42,19 @@ class IndicesLogsTopic:
         # The shared verifier calls this optional hook after registration.
         return ai.TopicFeedbackProvider()
 
+    def verification_feedback(self, question, misconception, correct):
+        explanations = [question.explanation]
+        guidance = []
+        if misconception:
+            guidance.append(manual.teaching_recommendation(misconception))
+        return explanations, guidance
 
     def presentation_text(self, field: str, text: str, question=None, misconception=None):
-        # TODO: Match reviewed English/Sinhala templates by exact full text.
-        # Cover statement, explanation, feedback and teaching recommendations.
-        # Keep every mathematical expression unchanged. None means English + warning.
-        return None
+        return presentation.presentation_text(field, text, question, misconception)
 
     def translation_provider(self):
-        # Optional: use this topic's own provider, never Nadula's configuration.
-        return ai.TopicTranslationProvider()
+        # Do not call a model until this topic has reviewed Sinhala templates.
+        return None
 
     def validate_translation(self, field: str, source: str, translated: str, question=None) -> bool:
-        # TODO: Semantically approve only reviewed pairs or deterministic topic
-        # templates. Placeholder checks alone cannot prove a translation correct.
-        # Until implemented, all AI translations safely remain English.
-        return False
+        return presentation.validate_translation(field, source, translated, question)

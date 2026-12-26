@@ -1,1 +1,1 @@
-"""Sadeepa's unregistered Indices and Logarithms starter package."""
+"""Sadeepa's Indices and Logarithms topic package."""

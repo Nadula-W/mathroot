@@ -1,7 +1,7 @@
 """Each teammate adds a topic module here without changing API routes."""
 from app.topics.development.binomial.generator import LLMBinomialTopic
 TOPICS = {
-      "binomial": LLMBinomialTopic(),
+    "binomial": LLMBinomialTopic(),
 }
 
 PLANNED_TOPICS = [

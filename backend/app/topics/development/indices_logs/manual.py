@@ -658,6 +658,10 @@ def _evidence_value(code: str, base: int, m: int, n: int):
 
 
 def validate_question(question: InternalQuestion) -> None:
+    if question.source_expression == "teacher-authored":
+        validate_custom_question(question)
+        return
+
     options = question.options
     ids = [option.id for option in options]
 
@@ -695,6 +699,32 @@ def validate_question(question: InternalQuestion) -> None:
 
     if len(set(values)) != 4:
         raise ValueError("Duplicate option values.")
+
+
+def validate_custom_question(question: InternalQuestion) -> None:
+    """Validate a teacher-authored MCQ's structure and explicitly supplied key."""
+    options = question.options
+    if question.topic_id != TOPIC_ID or question.difficulty not in LEVEL_LAWS:
+        raise ValueError("Custom questions must use the indices_logs topic and a supported difficulty.")
+    if not question.statement.strip() or len(question.statement) > 500:
+        raise ValueError("Custom question text must contain 1 to 500 characters.")
+    if len(options) != 4:
+        raise ValueError("Exactly 4 options are required.")
+    ids = [option.id for option in options]
+    texts = [option.text.strip() for option in options]
+    if len(set(ids)) != 4 or question.correct_option_id not in ids:
+        raise ValueError("Custom option ids must be unique and include the answer key.")
+    if any(not text or len(text) > 250 for text in texts):
+        raise ValueError("Custom options must contain 1 to 250 characters.")
+    if len({text.casefold() for text in texts}) != 4:
+        raise ValueError("Custom option text must be unique.")
+    correct = next(option for option in options if option.id == question.correct_option_id)
+    if any(option.misconception is not None for option in options):
+        raise ValueError("Teacher-authored options cannot claim a diagnosed misconception.")
+    if question.correct_expression != correct.text or not question.explanation.strip():
+        raise ValueError("Custom questions require a matching answer and worked explanation.")
+    if len(question.explanation) > 2000:
+        raise ValueError("Custom explanations cannot exceed 2000 characters.")
 
 
 def verify_answer(question: InternalQuestion, option_id: str) -> bool:
@@ -801,6 +831,8 @@ _RECOMMENDATIONS = {
 def feedback(question: InternalQuestion, misconception: str | None) -> str:
     if misconception is None:
         return "Correct. " + question.explanation
+    if question.source_expression == "teacher-authored":
+        return "Review the worked solution. " + question.explanation
     hint = _FEEDBACK.get(misconception, "Review the laws of indices.")
     return hint + " " + question.explanation
 
