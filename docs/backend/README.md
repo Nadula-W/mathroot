@@ -20,7 +20,7 @@ Paths below are relative to `backend/`.
 | [app/presentation.py](../../backend/app/presentation.py) | Adds Sinhala presentation metadata using reviewed topic wording first and optional guarded translation for unknown prose. It does not alter question identities, grades or stored records. |
 | [app/safe_symbolic.py](../../backend/app/safe_symbolic.py) | `parse_math()` accepts a small, bounded arithmetic syntax and builds SymPy objects. Its inner `convert()` rejects unsupported syntax. `equivalent()` compares expressions using `cancel`. Prepared for future free-text answers; current MCQ submissions do not call it. |
 | [app/topics/base.py](../../backend/app/topics/base.py) | `TopicModule` describes the common methods: generate a question, return student feedback, and recommend a teaching action. A Python `Protocol` describes expected methods without forcing inheritance. |
-| [app/topics/__init__.py](../../backend/app/topics/__init__.py) | `TOPICS` maps ready topic IDs to generator objects. `PLANNED_TOPICS` supplies display names, owners and readiness. Binomial and Indices and Logarithms are registered and ready. |
+| [app/topics/__init__.py](../../backend/app/topics/__init__.py) | `TOPICS` maps ready topic IDs to generator objects. `PLANNED_TOPICS` supplies display names, owners and readiness. Only Binomial is registered and ready. |
 
 ## 2. How assessments.py works
 
@@ -44,8 +44,7 @@ These are the implemented assessment endpoints, without the frontend's `/backend
 | `GET /api/classes` | `teacher_classes()` lists the teacher's classes/codes. |
 | `POST /api/classes/join` | `join_class()` checks class ID/code and persistently enrolls the authenticated student. |
 | `GET /api/student/classes` | `student_classes()` lists that student's memberships and available teacher names. |
-| `POST /api/tests/preview` | `preview_test()` generates a teacher-only draft with answer keys and explanations before distribution. |
-| `POST /api/tests` | `create_test()` checks class ownership, validates the previewed set and saves the same questions in one test record. |
+| `POST /api/tests` | `create_test()` checks class ownership, calls registered topic generators and saves the questions in one test record. |
 | `GET /api/tests?class_id=...` | `list_tests()` checks access and returns test summaries with the user's saved progress. |
 | `GET /api/tests/{test_id}` | `student_test()` returns safe test questions after checking class access. |
 | `POST /api/tests/{test_id}/answers/submit` | `submit_test_answer()` validates question/option, returns an existing answer on retry, or verifies and saves a new answer. |
@@ -81,11 +80,7 @@ In [answer_verification.py](../../backend/app/answer_verification.py):
 
 Example: for `3(x + 4)`, the correct result is `3x + 12`. Selecting `3x + 4` may indicate `DISTRIBUTION_CONSTANT`: the constant was not multiplied. That is evidence of a possible misconception, not proof about the student's thinking.
 
-## 5. Indices and Logarithms
-
-The [topic guide](../../backend/app/topics/development/indices_logs/README.md) documents its nine validated question laws, bounded Ollama integration, manual fallback and teacher-authored MCQs. The teacher preview displays the answer key and worked solution before saving; the resulting prepared question set is persisted unchanged. Custom distractors are not assigned a misconception code. Ollama can select from approved explanations after submission but cannot change the deterministic grade.
-
-## 6. The three unfinished member folders
+## 5. The four member folders
 
 | Member | Topic folder and instructions |
 | --- | --- |
@@ -94,20 +89,17 @@ The [topic guide](../../backend/app/topics/development/indices_logs/README.md) d
 | Fernando | [algebraic_fractions](../../backend/app/topics/development/algebraic_fractions/README.md) — Algebraic Fractions |
 | Sadeepa | [indices_logs](../../backend/app/topics/development/indices_logs/README.md) — Indices and Logarithms |
 
-Each topic folder keeps the same source structure:
+Every folder has the same starter source structure, so this explanation applies to all four:
 
 | File | What its functions do |
 | --- | --- |
 | `generator.py` | `generate_question()` tries AI, validates the returned question, then attempts manual fallback on failure. The topic class delegates its contract methods to these functions and supplies the provider hook. |
-| `ai.py` | `configuration()` reads topic-specific environment values. Implemented topics provide grounded provider calls; unfinished topics retain their own provider TODOs. |
-| `manual.py` | Deterministic generation and validation for implemented topics; unfinished starter TODOs remain for the other members. |
+| `ai.py` | `configuration()` reads topic-specific environment values. `generate_question()` and `analyze_answer()` are TODOs for the member's chosen provider. `TopicFeedbackProvider.analyze()` plugs analysis into shared verification. |
+| `manual.py` | TODOs for deterministic generation, `validate_question()`, feedback and teaching advice. `verify_answer()` validates the question, checks the submitted ID and compares it with the key. |
 | `verifier.py` | Its `verify_answer()` calls the manual checker and shared verification service. It does not duplicate AI/fallback logic. This is for independent topic testing; the shared assessment route directly uses the shared service. |
 | `__init__.py` | Marks the folder as a package; no provider is called on import. |
 
-Binomial and Indices and Logarithms are registered and working. Factorization,
-Equations and Algebraic Fractions remain independent development topics.
-`development/__init__.py` identifies the shared workspace package; its
-[README](../../backend/app/topics/development/README.md) is the member index.
+These four topics are **unfinished**, not working Mathematics implementations. Their fallback can only generate real questions after the manual TODOs are complete. `development/__init__.py` identifies the shared workspace package; its [README](../../backend/app/topics/development/README.md) is the member index.
 
 ## 6. One complete submission flow
 

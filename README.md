@@ -9,7 +9,7 @@ MathRoot AI is an English/Sinhala Mathematics assessment platform for Sri Lankan
 - **AI and mathematical rules work together:** Ollama can propose Binomial question coefficients and assist with approved feedback. SymPy checks generated mathematics, and the backend grades against the saved answer key. Manual fallback keeps the implemented topic working when AI is unavailable.
 - **English and Sinhala use the same assessment:** changing language changes the displayed wording while preserving question IDs, option order, answers and scores.
 
-**Current status:** Binomial Expressions and Indices and Logarithms are implemented and ready. The other three Mathematics topics have independent starter folders and remain under development. Nadula maintains the shared application; each member develops one topic.
+**Current status:** Binomial Expressions is implemented and ready. The other four Mathematics topics have independent starter folders and remain under development. Nadula maintains the shared application; each member develops one topic.
 
 ## Where to find what you need
 
@@ -109,7 +109,7 @@ mathroot-ai/
 │   │   ├── presentation.py       # Reviewed/guarded translated response text
 │   │   └── topics/
 │   │       ├── base.py           # Topic interface
-│   │       └── development/      # Member topic folders (Binomial and Indices/Logs are ready)
+│   │       └── development/      # Member topic folders (Binomial is ready)
 │   ├── tests/
 │   └── requirements.txt
 ├── frontend/                    # Working Next.js student/teacher interfaces
@@ -136,7 +136,7 @@ Click a topic to open its implementation instructions and provider configuration
 | T.B. Bopage | [Grade 10 — Factors of Quadratic Expressions](backend/app/topics/development/factorization/README.md) | Under development | Full topic AI module |
 | H.G.T. Nimsara | [Grade 10 — Equations](backend/app/topics/development/equations/README.md) | Under development | Full topic AI module |
 | G.S.R.P. Fernando | [Grade 10 — Algebraic Fractions](backend/app/topics/development/algebraic_fractions/README.md) | Under development | Full topic AI module |
-| T.G.R. Sadeepa | [Grade 11 — Indices and Logarithms](backend/app/topics/development/indices_logs/README.md) | Ready | Nine validated laws, manual fallback, grounded Ollama feedback |
+| T.G.R. Sadeepa | [Grade 11 — Indices and Logarithms](backend/app/topics/development/indices_logs/README.md) | Under development | Full topic AI module |
 
 Each member implements their topic's generation, mathematical validation, misconception feedback, bilingual wording and manual fallback. Complete and test a topic before marking it ready; follow the [topic contract](docs/TOPIC_CONTRACT.md) for integration.
 
@@ -148,12 +148,12 @@ Binomial's reviewed Sinhala wording works without Ollama. Unknown prose can use 
 
 Each member retains an independent provider configuration: Ollama, Gemini, OpenRouter, another API or manual-only operation. No paid translation provider or new internationalization dependency is required. Store API keys in ignored backend environment variables. The [topic contract](docs/TOPIC_CONTRACT.md) explains the small optional bilingual hooks.
 
-The three unfinished topic folders provide starter interfaces; members still need to implement their selected provider clients and mathematical rules. Teachers can preview generated and custom Indices and Logarithms questions before assigning the saved test.
+The four unfinished topic folders provide starter interfaces; members still need to implement their selected provider clients and mathematical rules.
 
 ## Important milestones still to implement
 
 1. Adaptive topic-specific diagnosis beyond simple difficulty changes; teacher-labelled sample data and probabilistic scoring.
-2. Complete the three remaining Mathematics topics and their independently validated manual fallbacks.
+2. Complete the four remaining Mathematics topics and their independently validated manual fallbacks.
 3. Review Sinhala terminology with the group and evaluate provider-specific translation quality before extending beyond reviewed templates.
 4. Broader browser acceptance, live-provider evaluation and deployment hardening.
 
