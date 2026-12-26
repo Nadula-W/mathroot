@@ -1,4 +1,5 @@
 import random
+import re
 from dataclasses import replace
 
 import pytest
@@ -372,3 +373,54 @@ def test_every_mcq_has_one_correct_and_three_different_labelled_wrong_answers(le
         assert all(codes) and len(set(codes)) == 3          # 3 different diagnostic labels
         assert set(codes) == _CODES_BY_LAW[_family(question)]  # labels belong to this family
         assert len({o.text for o in question.options}) == 4    # 4 different option texts
+
+
+def test_reviewed_sinhala_statement_and_explanation_preserve_question_math():
+    from app.topics.development.indices_logs.generator import IndicesLogsTopic
+    from app.topics.development.indices_logs.presentation import validate_translation
+
+    topic = IndicesLogsTopic()
+    rng = random.Random(601)
+    for law in ALL_LAWS:
+        question = generate_question("easy", rng, law=law)
+        statement_si = topic.presentation_text("statement", question.statement, question)
+        explanation_si = topic.presentation_text("explanation", question.explanation, question)
+        assert statement_si
+        assert explanation_si
+        assert re.search(r"[\u0D80-\u0DFF]", statement_si)
+        assert re.search(r"[\u0D80-\u0DFF]", explanation_si)
+        assert validate_translation("statement", question.statement, statement_si, question) is True
+        assert validate_translation("explanation", question.explanation, explanation_si, question) is True
+        for number in re.findall(r"\d+", question.statement):
+            assert number in statement_si
+
+
+@pytest.mark.parametrize("law", ALL_LAWS)
+def test_reviewed_sinhala_feedback_and_recommendations(law):
+    from app.topics.development.indices_logs.generator import IndicesLogsTopic
+
+    topic = IndicesLogsTopic()
+    question = generate_question("easy", random.Random(602), law=law)
+    wrong = next(option for option in question.options if option.id != question.correct_option_id)
+    code = wrong.misconception
+
+    source_feedback = __import__(
+        "app.topics.development.indices_logs.manual", fromlist=["feedback"]
+    ).feedback(question, code)
+    source_recommendation = topic.teaching_recommendation(code)
+
+    translated_feedback = topic.presentation_text(
+        "feedback", source_feedback, question, misconception=code
+    )
+    translated_recommendation = topic.presentation_text(
+        "recommendation", source_recommendation, question, misconception=code
+    )
+
+    assert translated_feedback
+    assert translated_recommendation
+    assert topic.validate_translation(
+        "feedback", source_feedback, translated_feedback, question
+    ) is True
+    assert topic.validate_translation(
+        "recommendation", source_recommendation, translated_recommendation, question
+    ) is True

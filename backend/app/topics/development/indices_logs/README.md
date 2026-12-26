@@ -1,6 +1,6 @@
 # Sadeepa — Indices and Logarithms
 
-The `indices_logs` topic is registered and ready. It provides nine validated
+The `indices_logs` topic provides nine validated
 question families:
 
 - **Easy:** product law, converting index form to logarithmic form, converting
@@ -10,9 +10,24 @@ question families:
 
 The manual generator builds questions dynamically, validates the answer key
 and each misconception-labelled distractor, and remains available whenever
-Ollama is disabled or unavailable. The generator and shared assessment route
-use the existing `InternalQuestion` contract; no new grading or database
-contracts are introduced.
+Ollama is disabled or unavailable. The topic uses the existing
+`InternalQuestion` contract; no new grading or database contracts are
+introduced.
+
+## Reviewed Sinhala wording
+
+The topic adapter provides reviewed Sinhala templates for:
+
+- all nine question statement families;
+- worked explanations;
+- correct and incorrect answer feedback;
+- all misconception feedback prefixes;
+- all teaching recommendations.
+
+The formulas, numbers and mathematical notation remain in their canonical
+form. Unknown or unvalidated text stays in English. The topic does not enable
+dynamic translation yet; `TopicTranslationProvider` exists for provider work,
+but the shared presentation hook uses only exact reviewed templates.
 
 ## Ollama and deterministic grading
 
@@ -41,35 +56,11 @@ Invalid output, network errors, low confidence or disagreement use the
 deterministic feedback path. The shared `MATHROOT_ANSWER_VERIFIER=manual`
 setting disables AI feedback for every topic.
 
-## Teacher-authored questions and preview
+## Registration and shared integration
 
-The teacher test builder can add up to ten custom Indices and Logarithms MCQs
-alongside the generated questions. Each custom question has a statement, four
-distinct options, a teacher-selected answer and a worked explanation. The
-teacher is responsible for checking the mathematical correctness of that
-custom key and explanation. Do not include student names or other personal
-information in custom question text, since question content may be sent to the
-configured feedback provider.
-
-Use **Preview Questions** before **Send Test to Students**. The preview shows
-the answer key and worked explanations to the authenticated teacher. Sending
-persists that same previewed question set; it does not regenerate the questions.
-Student endpoints continue to omit correct option IDs, explanations and
-misconception labels. Custom questions use the same deterministic option-ID
-grading and grounded feedback selection as generated questions; no diagnosis
-is inferred for their distractors.
-
-The browser requests `POST /api/tests/preview` to build the draft and submits
-the resulting `prepared_questions` to `POST /api/tests` when the teacher
-confirms. Both endpoints require an approved teacher and ownership of the
-selected class.
-
-## Sinhala display
-
-No unreviewed translation is displayed. Until this topic has group-reviewed
-Sinhala templates, its generated statements and explanations remain canonical
-English and response metadata reports missing translations where applicable.
-This does not change question IDs, options, keys, scores or stored answers.
+Registration in `app/topics/__init__.py`, shared API routes, frontend pages,
+and Supabase persistence are intentionally left to the maintainer. This topic
+does not modify those shared surfaces.
 
 ## Checks
 
@@ -80,7 +71,17 @@ From `backend`:
 ```
 
 The tests cover all nine laws, 100+ generated variants per level, incorrect
-keys and labels, hostile/unreadable mathematical strings, AI response
-validation and fallback, preview-to-save identity, custom question validation,
-and public answer-key privacy. They use mocked providers and an in-memory
-database adapter; they do not require live Ollama or Supabase.
+keys and labels, hostile/unreadable mathematical strings, Sinhala templates,
+AI response validation and grounded fallback. They use mocked providers and
+an in-memory database adapter where shared assessment tests are used; they do
+not require live Ollama or Supabase.
+
+## Latest verification
+
+- Indices and Logarithms topic suite: `124 passed`.
+- Earlier full-backend verification: `383 passed`.
+- Frontend typecheck and i18n suite pass.
+
+The result is based on the topic tests, shared assessment tests and frontend
+checks available in this branch. Live Supabase and Ollama smoke testing is
+still required outside the automated suite.

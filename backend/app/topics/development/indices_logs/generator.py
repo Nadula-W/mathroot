@@ -1,9 +1,6 @@
-"""Sadeepa: AI-first question generation and the existing TopicModule adapter.
-
-Unfinished: do not register this topic until manual and AI paths are validated.
-"""
+"""Sadeepa: AI-first question generation and the TopicModule adapter."""
 from app.contracts import InternalQuestion
-from . import ai, manual
+from . import ai, manual, presentation
 
 
 def generate_question(difficulty: str) -> InternalQuestion:
@@ -53,13 +50,11 @@ class IndicesLogsTopic:
         return explanations, guidance
 
     def presentation_text(self, field: str, text: str, question=None, misconception=None):
-        # Until reviewed Sinhala templates are added, retain canonical English.
-        return None
+        return presentation.presentation_text(field, text, question, misconception)
 
     def translation_provider(self):
         # Do not call a model until this topic has reviewed Sinhala templates.
         return None
 
     def validate_translation(self, field: str, source: str, translated: str, question=None) -> bool:
-        # Translation is not displayed until reviewed topic wording exists.
-        return False
+        return presentation.validate_translation(field, source, translated, question)
