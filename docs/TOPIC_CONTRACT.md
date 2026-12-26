@@ -75,4 +75,8 @@ Successful translations use a bounded process-local cache (256 entries, one-hour
 
 The existing optional Ollama adapter is `app.presentation.OllamaTranslationProvider`. `MATHROOT_TRANSLATION_MODE=manual` is the default; `auto` allows this adapter to make requests when a topic enables it. `MATHROOT_TRANSLATION_MODEL` optionally overrides the existing model selection. `MATHROOT_TRANSLATION_TIMEOUT_SECONDS` defaults to 2 seconds, with accepted values 0.1–4. Other topics need not use these settings or this adapter: their own backend prefix/provider is independent. No API key belongs in frontend configuration.
 
-The four starter folders remain unregistered TODO workspaces. Their small hook comments do not implement Mathematics or a provider. Complete the manual mathematics and bilingual wording, test valid/invalid translation output and provider failure, then follow the existing registration steps. Importing another topic no longer depends on eagerly loading Binomial's Ollama configuration through the shared answer verifier.
+Binomial and Indices and Logarithms are registered ready topics. The remaining
+starter folders stay unregistered until their manual mathematics, provider
+hooks, bilingual wording and tests are complete. Each completed topic must
+follow the registration steps and preserve the shared canonical question,
+answer key and verification contracts.

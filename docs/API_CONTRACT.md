@@ -11,7 +11,7 @@ Assessment requests require `Authorization: Bearer <Supabase access token>`. `fr
 | Method and URL | Result |
 | --- | --- |
 | `GET /health` | Backend process status; not a database connectivity test. |
-| `GET /api/topics` | Topic IDs, names, owners and readiness; only `binomial` is ready. |
+| `GET /api/topics` | Topic IDs, names, owners and readiness; `binomial` and `indices_logs` are ready. |
 | `GET /api/ai/status` | Local Ollama/model availability for the existing Binomial provider. |
 
 ## Classes
@@ -37,10 +37,22 @@ Assessment requests require `Authorization: Bearer <Supabase access token>`. `fr
 }
 ```
 
-The backend generates the test once, mathematically validates questions, and stores the canonical question array in `mathroot_tests`.
+`POST /api/tests/preview` accepts the same test fields plus optional
+`custom_questions` for Indices and Logarithms. A custom question contains
+`statement`, exactly four distinct `options`, `correct_option_index` and a
+teacher-authored `explanation`. The response contains a teacher-only question
+draft, including its answer key and explanation. Teachers are responsible for
+checking custom keys and explanations.
+
+The builder shows that draft before enabling **Send Test to Students**. On
+confirmation, it submits the same `prepared_questions` to `POST /api/tests`;
+the backend validates the structure and Indices/Logarithms mathematics before
+persisting the question array. It does not regenerate the previewed questions.
+Existing callers may still create a test directly without a preview.
 
 | Method and URL | Result |
 | --- | --- |
+| `POST /api/tests/preview` | Approved teacher generates and reviews a draft; no test is saved. |
 | `GET /api/tests?class_id=class-001` | Accessible class tests, with the student's saved progress where appropriate. |
 | `GET /api/teacher/tests` | Teacher's owned tests and participation counts. |
 | `GET /api/tests/{test_id}` | Test details and safe questions after class-access checks. |
@@ -105,5 +117,5 @@ Topic names, statuses and stable misconception codes are localized in the fronte
 - `401`: missing/invalid login; `403`: wrong role or class/ownership access.
 - `404`: missing record; `422`: invalid request; `503`: temporary upstream network failure.
 - Fixed API errors are displayed through the frontend's reviewed message map. Unrecognized provider/server text is retained rather than inventing a translation.
-- Current submissions are MCQs. Free-text answers, the four unfinished topics and adaptive diagnosis beyond the existing signals are not enabled.
+- Current submissions are MCQs. Teacher-authored Indices and Logarithms distractors are graded against the teacher-supplied key and do not claim a misconception. Free-text answers, the three unfinished topics and adaptive diagnosis beyond the existing signals are not enabled.
 - Earlier standalone `/api/questions/generate`, `/api/answers/submit` and `/api/practice/next` demo routes are not the current assessment workflow. Storage is Supabase PostgreSQL, not SQLite.
