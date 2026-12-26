@@ -45,19 +45,21 @@ class IndicesLogsTopic:
         # The shared verifier calls this optional hook after registration.
         return ai.TopicFeedbackProvider()
 
+    def verification_feedback(self, question, misconception, correct):
+        explanations = [question.explanation]
+        guidance = []
+        if misconception:
+            guidance.append(manual.teaching_recommendation(misconception))
+        return explanations, guidance
 
     def presentation_text(self, field: str, text: str, question=None, misconception=None):
-        # TODO: Match reviewed English/Sinhala templates by exact full text.
-        # Cover statement, explanation, feedback and teaching recommendations.
-        # Keep every mathematical expression unchanged. None means English + warning.
+        # Until reviewed Sinhala templates are added, retain canonical English.
         return None
 
     def translation_provider(self):
-        # Optional: use this topic's own provider, never Nadula's configuration.
-        return ai.TopicTranslationProvider()
+        # Do not call a model until this topic has reviewed Sinhala templates.
+        return None
 
     def validate_translation(self, field: str, source: str, translated: str, question=None) -> bool:
-        # TODO: Semantically approve only reviewed pairs or deterministic topic
-        # templates. Placeholder checks alone cannot prove a translation correct.
-        # Until implemented, all AI translations safely remain English.
+        # Translation is not displayed until reviewed topic wording exists.
         return False

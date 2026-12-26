@@ -1,4 +1,5 @@
 import json
+import random
 
 import httpx
 import pytest
@@ -419,3 +420,158 @@ def test_generator_keeps_the_level_when_it_falls_back(configured, monkeypatch, l
         assert question.difficulty == level
         families.add(_family(question))
     assert families <= set(manual.LEVEL_LAWS[level])
+
+
+def test_ollama_feedback_selects_only_approved_explanations(configured, monkeypatch):
+    selection = {
+        "proposed_correct": True,
+        "explanation_index": 1,
+        "suspected_misconception": None,
+        "confidence": 0.95,
+        "guidance_index": 0,
+    }
+
+    class Response:
+        content = json.dumps(selection).encode()
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"message": {"content": json.dumps(selection)}}
+
+    captured = {}
+
+    def fake_post(url, json=None, timeout=None):
+        captured.update(url=url, payload=json, timeout=timeout)
+        return Response()
+
+    monkeypatch.setattr(ai.httpx, "post", fake_post)
+    monkeypatch.setenv(TIMEOUT_NAME, "4")
+    context = {
+        "verified_correct": True,
+        "supported_misconception": None,
+        "approved_explanations": ["Generic feedback.", "The validated worked solution."],
+        "approved_guidance": ["Review the worked solution."],
+    }
+
+    result = ai.analyze_answer(context)
+
+    assert result.explanation == "The validated worked solution."
+    assert result.corrective_guidance == "Review the worked solution."
+    assert captured["timeout"] == ai.DEFAULT_TIMEOUT_SECONDS
+    assert "approved_explanations" in captured["payload"]["messages"][1]["content"]
+
+
+def test_ollama_feedback_cannot_change_the_verified_grade(configured, monkeypatch):
+    selection = {
+        "proposed_correct": False,
+        "explanation_index": 0,
+        "suspected_misconception": None,
+        "confidence": 0.99,
+        "guidance_index": 0,
+    }
+
+    class Response:
+        content = json.dumps(selection).encode()
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"message": {"content": json.dumps(selection)}}
+
+    monkeypatch.setattr(ai.httpx, "post", lambda *args, **kwargs: Response())
+    context = {
+        "verified_correct": True,
+        "supported_misconception": None,
+        "approved_explanations": ["Validated explanation."],
+        "approved_guidance": ["Validated guidance."],
+    }
+    with pytest.raises(ValueError, match="disagrees"):
+        ai.analyze_answer(context)
+
+
+def test_shared_verifier_uses_ollama_selected_topic_explanation(configured, monkeypatch):
+    from app.answer_verification import verify_answer as shared_verify_answer
+    from app.topics.development.indices_logs.generator import IndicesLogsTopic
+
+    question = manual.generate_question("easy", random.Random(901))
+    selection = {
+        "proposed_correct": True,
+        "explanation_index": 1,
+        "suspected_misconception": None,
+        "confidence": 0.99,
+        "guidance_index": 0,
+    }
+
+    class Response:
+        content = json.dumps(selection).encode()
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"message": {"content": json.dumps(selection)}}
+
+    monkeypatch.setenv("MATHROOT_ANSWER_VERIFIER", "auto")
+    monkeypatch.setenv(TIMEOUT_NAME, "4")
+    monkeypatch.setenv("MATHROOT_ANSWER_MIN_CONFIDENCE", "0.8")
+    monkeypatch.setattr(ai.httpx, "post", lambda *args, **kwargs: Response())
+    result = shared_verify_answer(
+        question,
+        question.correct_option_id,
+        IndicesLogsTopic(),
+    )
+    assert result["correct"] is True
+    assert result["feedback"] == question.explanation
+    assert result["verification_method"] == "ai_assisted"
+
+
+def test_ollama_selects_custom_question_explanation_without_changing_grade(configured, monkeypatch):
+    from app.answer_verification import verify_answer as shared_verify_answer
+    from app.contracts import InternalOption, InternalQuestion
+    from app.topics.development.indices_logs.generator import IndicesLogsTopic
+
+    question = InternalQuestion(
+        id="custom-question",
+        topic_id="indices_logs",
+        difficulty="easy",
+        statement="What is 2 to the power 3?",
+        options=[
+            InternalOption(id="a", text="6"),
+            InternalOption(id="b", text="8"),
+            InternalOption(id="c", text="9"),
+            InternalOption(id="d", text="12"),
+        ],
+        correct_option_id="b",
+        explanation="2 × 2 × 2 = 8.",
+        source_expression="teacher-authored",
+        correct_expression="8",
+    )
+    selection = {
+        "proposed_correct": False,
+        "explanation_index": 1,
+        "suspected_misconception": None,
+        "confidence": 0.99,
+        "guidance_index": 0,
+    }
+
+    class Response:
+        content = json.dumps(selection).encode()
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"message": {"content": json.dumps(selection)}}
+
+    monkeypatch.setenv("MATHROOT_ANSWER_VERIFIER", "auto")
+    monkeypatch.setenv(TIMEOUT_NAME, "4")
+    monkeypatch.setenv("MATHROOT_ANSWER_MIN_CONFIDENCE", "0.8")
+    monkeypatch.setattr(ai.httpx, "post", lambda *args, **kwargs: Response())
+    result = shared_verify_answer(question, "a", IndicesLogsTopic())
+
+    assert result["correct"] is False
+    assert result["feedback"] == question.explanation
+    assert result["verification_method"] == "ai_assisted"
