@@ -10,7 +10,7 @@ from typing import Annotated
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.contracts import Difficulty, InternalOption, InternalQuestion
 from app.supabase_auth import (
@@ -151,12 +151,57 @@ def student_review(test_id: str, student_id: str, teacher: Annotated[dict, Depen
     return review(test, student_id)
 
 
+class CustomQuestionInput(BaseModel):
+    statement: str = Field(min_length=1, max_length=500)
+    options: list[str] = Field(min_length=4, max_length=4)
+    correct_option_index: int = Field(ge=0, le=3)
+    explanation: str = Field(min_length=1, max_length=2000)
+
+    @field_validator("statement", "explanation")
+    @classmethod
+    def strip_nonempty_text(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Text cannot be blank.")
+        return value
+
+    @field_validator("options")
+    @classmethod
+    def normalize_options(cls, options: list[str]) -> list[str]:
+        normalized = [option.strip() for option in options]
+        if any(not option or len(option) > 250 for option in normalized):
+            raise ValueError("Options must contain 1 to 250 characters.")
+        if len({option.casefold() for option in normalized}) != 4:
+            raise ValueError("Custom option text must be unique.")
+        return normalized
+
+
+class PreparedOption(BaseModel):
+    id: str = Field(min_length=1, max_length=64)
+    text: str = Field(min_length=1, max_length=250)
+    misconception: str | None = Field(default=None, max_length=100)
+
+
+class PreparedQuestion(BaseModel):
+    id: str = Field(min_length=1, max_length=64)
+    topic_id: str = Field(min_length=1, max_length=64)
+    difficulty: Difficulty
+    statement: str = Field(min_length=1, max_length=500)
+    options: list[PreparedOption] = Field(min_length=4, max_length=4)
+    correct_option_id: str = Field(min_length=1, max_length=64)
+    explanation: str = Field(min_length=1, max_length=2000)
+    source_expression: str = Field(min_length=1, max_length=500)
+    correct_expression: str = Field(min_length=1, max_length=250)
+
+
 class CreateTest(BaseModel):
     title: str = Field(min_length=3, max_length=100)
     class_id: str = Field(min_length=1, max_length=64)
     topic_ids: list[str] = Field(min_length=1, max_length=5)
     questions_per_topic: int = Field(ge=1, le=10)
     difficulty: Difficulty = "easy"
+    custom_questions: list[CustomQuestionInput] = Field(default_factory=list, max_length=10)
+    prepared_questions: list[PreparedQuestion] | None = Field(default=None, max_length=40)
 
 
 class JoinClass(BaseModel):
@@ -313,6 +358,37 @@ def join_class(req: JoinClass, student: Annotated[dict, Depends(require_student)
 
 @router.post("/api/tests")
 def create_test(req: CreateTest, teacher: Annotated[dict, Depends(require_teacher)]):
+    _validate_create_request(req, teacher)
+    questions = _build_test_questions(req)
+
+    # One database insert persists the entire test and every question.
+    test_id = str(uuid4())
+    saved = (
+        admin_client().table("mathroot_tests").insert({
+            "id": test_id,
+            "title": req.title,
+            "class_id": req.class_id,
+            "teacher_id": teacher["id"],
+            "questions": [asdict(question) for question in questions],
+        }).execute().data[0]
+    )
+    logger.info("MathRoot: saved %d questions to Supabase", len(questions))
+    return public_detail(saved)
+
+
+@router.post("/api/tests/preview")
+def preview_test(req: CreateTest, teacher: Annotated[dict, Depends(require_teacher)]):
+    _validate_create_request(req, teacher)
+    if req.prepared_questions is not None:
+        raise HTTPException(422, "A preview cannot contain prepared questions.")
+    questions = _build_test_questions(req)
+    return {
+        "question_count": len(questions),
+        "questions": [asdict(question) for question in questions],
+    }
+
+
+def _validate_create_request(req: CreateTest, teacher: dict) -> None:
     req.title = req.title.strip()
     req.class_id = req.class_id.strip()
     if len(req.title) < 3:
@@ -324,12 +400,113 @@ def create_test(req: CreateTest, teacher: Annotated[dict, Depends(require_teache
         raise HTTPException(422, f"Topics not ready: {', '.join(missing)}")
     if len(req.topic_ids) * req.questions_per_topic > 40:
         raise HTTPException(422, "Maximum 40 questions per test.")
+    if len(req.topic_ids) * req.questions_per_topic + len(req.custom_questions) > 40:
+        raise HTTPException(422, "Maximum 40 questions per test.")
+    if req.custom_questions and "indices_logs" not in req.topic_ids:
+        raise HTTPException(422, "Select Indices and Logarithms to add custom questions.")
 
     owned_class(req.class_id, teacher["id"])
+
+
+def _custom_question(draft: CustomQuestionInput, difficulty: str) -> InternalQuestion:
+    options = [
+        InternalOption(id=str(uuid4()), text=text)
+        for text in draft.options
+    ]
+    question = InternalQuestion(
+        id=str(uuid4()),
+        topic_id="indices_logs",
+        difficulty=difficulty,
+        statement=draft.statement,
+        options=options,
+        correct_option_id=options[draft.correct_option_index].id,
+        explanation=draft.explanation,
+        source_expression="teacher-authored",
+        correct_expression=options[draft.correct_option_index].text,
+    )
+    from app.topics.development.indices_logs.manual import validate_custom_question
+    validate_custom_question(question)
+    return question
+
+
+def _prepared_questions(req: CreateTest) -> list[InternalQuestion]:
+    questions = []
+    for prepared in req.prepared_questions or []:
+        data = prepared.model_dump()
+        data["options"] = [InternalOption(**option) for option in data["options"]]
+        question = InternalQuestion(**data)
+        if question.topic_id not in req.topic_ids:
+            raise HTTPException(422, "Prepared question topic is not selected.")
+        if question.difficulty != req.difficulty:
+            raise HTTPException(422, "Prepared question difficulty does not match the test.")
+        questions.append(question)
+
+    ids = [question.id for question in questions]
+    if not questions or len(set(ids)) != len(ids):
+        raise HTTPException(422, "Prepared questions must have unique ids.")
+    custom = [question for question in questions if question.source_expression == "teacher-authored"]
+    generated = [question for question in questions if question.source_expression != "teacher-authored"]
+    expected_generated_count = len(req.topic_ids) * req.questions_per_topic
+    if len(generated) != expected_generated_count or len(custom) != len(req.custom_questions):
+        raise HTTPException(422, "Prepared question count does not match the preview request.")
+
+    for topic_id in req.topic_ids:
+        if sum(question.topic_id == topic_id for question in generated) != req.questions_per_topic:
+            raise HTTPException(422, "Prepared question count does not match the selected topics.")
+
+    sources_by_topic: dict[str, set[str]] = {}
+    for question in questions:
+        option_ids = [option.id for option in question.options]
+        option_texts = [option.text.strip().casefold() for option in question.options]
+        if (
+            len(set(option_ids)) != 4
+            or question.correct_option_id not in option_ids
+            or len(set(option_texts)) != 4
+            or any(not text for text in option_texts)
+        ):
+            raise HTTPException(422, "A prepared question has invalid options or answer key.")
+        correct_option = next(
+            option for option in question.options if option.id == question.correct_option_id
+        )
+        if correct_option.misconception is not None:
+            raise HTTPException(422, "The correct answer cannot carry a misconception code.")
+        if question.source_expression != "teacher-authored":
+            sources = sources_by_topic.setdefault(question.topic_id, set())
+            if question.source_expression in sources:
+                raise HTTPException(422, "Prepared questions must have unique source expressions.")
+            sources.add(question.source_expression)
+        if question.topic_id == "indices_logs":
+            from app.topics.development.indices_logs.manual import validate_question
+            try:
+                validate_question(question)
+            except ValueError as exc:
+                raise HTTPException(422, "A prepared indices/logarithms question is invalid.") from exc
+
+    for question, draft in zip(custom, req.custom_questions):
+        correct = next(option for option in question.options if option.id == question.correct_option_id)
+        if (
+            question.statement != draft.statement
+            or question.explanation != draft.explanation
+            or [option.text for option in question.options] != draft.options
+            or correct.text != draft.options[draft.correct_option_index]
+        ):
+            raise HTTPException(422, "Prepared custom questions do not match the preview request.")
+    return questions
+
+
+def _build_test_questions(req: CreateTest) -> list[InternalQuestion]:
+    if req.prepared_questions is not None:
+        return _prepared_questions(req)
+
     questions = []
     for topic_id in req.topic_ids:
         seen = set()
-        manual = BinomialTopic() if topic_id == "binomial" else None
+        if topic_id == "binomial":
+            manual = BinomialTopic()
+        elif topic_id == "indices_logs":
+            from app.topics.development.indices_logs import manual
+        else:
+            manual = None
         for _ in range(req.questions_per_topic):
             # The configured topic owns Ollama generation and its safe fallback.
             generator = TOPICS[topic_id]
@@ -343,21 +520,9 @@ def create_test(req: CreateTest, teacher: Annotated[dict, Depends(require_teache
             if question.source_expression in seen:
                 raise HTTPException(422, f"Not enough unique questions for {topic_id}.")
             seen.add(question.source_expression)
-            questions.append(asdict(question))
-
-    # One database insert persists the entire test and every question.
-    test_id = str(uuid4())
-    saved = (
-        admin_client().table("mathroot_tests").insert({
-            "id": test_id,
-            "title": req.title.strip(),
-            "class_id": req.class_id,
-            "teacher_id": teacher["id"],
-            "questions": questions,
-        }).execute().data[0]
-    )
-    logger.info("MathRoot: saved %d questions to Supabase", len(questions))
-    return public_detail(saved)
+            questions.append(question)
+    questions.extend(_custom_question(draft, req.difficulty) for draft in req.custom_questions)
+    return questions
 
 
 @router.get("/api/tests")
